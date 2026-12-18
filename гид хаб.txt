@@ -1,351 +1,41 @@
+SELECT 
+    з.Номер_Заказа,
+    з.Дата_Заказа,
+    зак.Имя AS Заказчик,
+    п.Наименование AS Продукция,
+    сз.Количество AS Кол_во,
+    
+    ROUND(COALESCE(мат.Стоимость_материалов, 0), 2) AS Материалы_1шт,
+    ROUND(COALESCE(оп.Стоимость_операций, 0), 2) AS Операции_1шт,
+    ROUND(COALESCE(мат.Стоимость_материалов, 0) + COALESCE(оп.Стоимость_операций, 0), 2) AS Себестоимость_1шт,
+    ROUND(сз.Количество * (COALESCE(мат.Стоимость_материалов, 0) + COALESCE(оп.Стоимость_операций, 0)), 2) AS Итого
 
-import sqlite3
-
-# ==========================================
-# 1. ПОДКЛЮЧЕНИЕ К БАЗЕ ДАННЫХ
-# ==========================================
-
-connection = sqlite3.connect("Mebel.db")
-cursor = connection.cursor()
-
-cursor.execute("PRAGMA foreign_keys = ON")
-
-
-# ==========================================
-# 2. СОЗДАНИЕ ТАБЛИЦ
-# ==========================================
-
-tables = [
-
-"""
-CREATE TABLE IF NOT EXISTS Заказчики (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    inn TEXT,
-    addres TEXT,
-    phone TEXT,
-    type TEXT
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Продукция (
-    ID_Продукции INTEGER PRIMARY KEY AUTOINCREMENT,
-    Код TEXT NOT NULL UNIQUE,
-    Наименование TEXT NOT NULL,
-    Ед_Измерения TEXT NOT NULL
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Спецификация (
-    ID_Спецификации INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Продукции INTEGER NOT NULL,
-    Наименование TEXT NOT NULL,
-    Изготовитель TEXT NOT NULL,
-    FOREIGN KEY (ID_Продукции)
-        REFERENCES Продукция(ID_Продукции)
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Материал (
-    ID_Материала INTEGER PRIMARY KEY AUTOINCREMENT,
-    Код TEXT NOT NULL UNIQUE,
-    Наименование TEXT NOT NULL,
-    Ед_Измерения TEXT NOT NULL
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Состав_материалов (
-    ID_Состав INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Спецификации INTEGER NOT NULL,
-    ID_Материала INTEGER NOT NULL,
-    Норма_расхода REAL NOT NULL,
-    FOREIGN KEY (ID_Спецификации)
-        REFERENCES Спецификация(ID_Спецификации),
-    FOREIGN KEY (ID_Материала)
-        REFERENCES Материал(ID_Материала)
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Цена_материалов (
-    ID_Цены INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Материала INTEGER NOT NULL,
-    Цена REAL NOT NULL,
-    FOREIGN KEY (ID_Материала)
-        REFERENCES Материал(ID_Материала)
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Технологическая_операция (
-    ID_Операции INTEGER PRIMARY KEY AUTOINCREMENT,
-    Код TEXT NOT NULL UNIQUE,
-    Наименование TEXT NOT NULL,
-    Ед_Измерения TEXT NOT NULL
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Состав_операций (
-    ID_Состав INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Спецификации INTEGER NOT NULL,
-    ID_Операции INTEGER NOT NULL,
-    Норма_времени REAL NOT NULL,
-    FOREIGN KEY (ID_Спецификации)
-        REFERENCES Спецификация(ID_Спецификации),
-    FOREIGN KEY (ID_Операции)
-        REFERENCES Технологическая_операция(ID_Операции)
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Цена_операций (
-    ID_Цены INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Операции INTEGER NOT NULL,
-    Цена REAL NOT NULL,
-    FOREIGN KEY (ID_Операции)
-        REFERENCES Технологическая_операция(ID_Операции)
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Заказ_покупателя (
-    ID_Заказа INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Заказчика INTEGER NOT NULL,
-    Номер_заказа TEXT NOT NULL UNIQUE,
-    Дата_заказа TEXT NOT NULL,
-    FOREIGN KEY (ID_Заказчика)
-        REFERENCES Заказчики(id)
-)
-""",
-
-"""
-CREATE TABLE IF NOT EXISTS Строка_заказа (
-    ID_Строки INTEGER PRIMARY KEY AUTOINCREMENT,
-    ID_Заказа INTEGER NOT NULL,
-    ID_Продукции INTEGER NOT NULL,
-    Количество REAL NOT NULL,
-    FOREIGN KEY (ID_Заказа)
-        REFERENCES Заказ_покупателя(ID_Заказа),
-    FOREIGN KEY (ID_Продукции)
-        REFERENCES Продукция(ID_Продукции)
-)
-"""
-]
-
-for table in tables:
-    cursor.execute(table)
-
-
-# ==========================================
-# 3. ЗАПОЛНЕНИЕ ТАБЛИЦ ТЕСТОВЫМИ ДАННЫМИ
-# ==========================================
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Заказчики
-(id, name, inn, addres, phone, type)
-VALUES (?, ?, ?, ?, ?, ?)
-""", [
-    (1, "ООО Поставка", "", "г. Пятигорск",
-     "+79198634592", "Поставщик"),
-    (2, "ООО Кинотеатр Квант", "26320045123",
-     "г. Железноводск", "+79884581555", "Покупатель"),
-    (3, "ООО Ромашка", "4140784214",
-     "г. Омск", "+79882584546", "Покупатель")
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Продукция
-VALUES (?, ?, ?, ?)
-""", [
-    (1, "P001", "Стол письменный", "шт"),
-    (2, "P002", "Стул офисный", "шт"),
-    (3, "P003", "Шкаф книжный", "шт")
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Спецификация
-VALUES (?, ?, ?, ?)
-""", [
-    (1, 1, "Спецификация стола", "МебельПром"),
-    (2, 2, "Спецификация стула", "МебельПром"),
-    (3, 3, "Спецификация шкафа", "МебельПром")
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Материал
-VALUES (?, ?, ?, ?)
-""", [
-    (1, "M001", "ДСП", "м2"),
-    (2, "M002", "Металлические ножки", "шт"),
-    (3, "M003", "Крепеж", "шт"),
-    (4, "M004", "Дерево", "м2"),
-    (5, "M005", "Лак", "л")
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Состав_материалов
-VALUES (?, ?, ?, ?)
-""", [
-    (1, 1, 1, 2.5),
-    (2, 1, 2, 4),
-    (3, 1, 3, 20),
-    (4, 2, 4, 1.5),
-    (5, 2, 3, 12),
-    (6, 3, 1, 4),
-    (7, 3, 5, 0.5)
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Цена_материалов
-VALUES (?, ?, ?)
-""", [
-    (1, 1, 800),
-    (2, 2, 500),
-    (3, 3, 5),
-    (4, 4, 1200),
-    (5, 5, 600)
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Технологическая_операция
-VALUES (?, ?, ?, ?)
-""", [
-    (1, "O001", "Распил материала", "час"),
-    (2, "O002", "Сборка изделия", "час"),
-    (3, "O003", "Шлифовка", "час"),
-    (4, "O004", "Покраска", "час")
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Состав_операций
-VALUES (?, ?, ?, ?)
-""", [
-    (1, 1, 1, 0.5),
-    (2, 1, 2, 1.5),
-    (3, 1, 3, 0.5),
-    (4, 2, 1, 0.3),
-    (5, 2, 2, 1.0),
-    (6, 3, 1, 0.8),
-    (7, 3, 2, 2.0),
-    (8, 3, 4, 1.0)
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Цена_операций
-VALUES (?, ?, ?)
-""", [
-    (1, 1, 400),
-    (2, 2, 600),
-    (3, 3, 350),
-    (4, 4, 500)
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Заказ_покупателя
-VALUES (?, ?, ?, ?)
-""", [
-    (1, 2, "Z001", "2026-12-01"),
-    (2, 3, "Z002", "2026-12-02")
-])
-
-cursor.executemany("""
-INSERT OR IGNORE INTO Строка_заказа
-VALUES (?, ?, ?, ?)
-""", [
-    (1, 1, 1, 2),
-    (2, 1, 2, 3),
-    (3, 2, 3, 1)
-])
-
-connection.commit()
-
-
-# ==========================================
-# 4. РАСЧЕТ ПОЛНОЙ СТОИМОСТИ ЗАКАЗА
-# ==========================================
-
-query = """
-SELECT
-    z.ID_Заказа,
-    z.Номер_заказа,
-    c.name AS Заказчик,
-
-    ROUND(
-        SUM(
-            s.Количество *
-            (
-                COALESCE(m.Стоимость_материалов, 0) +
-                COALESCE(o.Стоимость_операций, 0)
-            )
-        ), 2
-    ) AS Полная_стоимость
-
-FROM Заказ_покупателя z
-
-JOIN Заказчики c
-    ON z.ID_Заказчика = c.id
-
-JOIN Строка_заказа s
-    ON z.ID_Заказа = s.ID_Заказа
+FROM Заказ_покупателя з
+JOIN Заказчик зак 
+    ON з.ID_Заказчика = зак.ID_Заказчика
+JOIN Строка_заказа_покупателя сз 
+    ON з.ID_Заказа_Покупателя = сз.ID_Заказа_Покупателя
+JOIN Продукция п 
+    ON сз.ID_Продукции = п.ID_Продукции
+JOIN Спецификация сп 
+    ON п.ID_Продукции = сп.ID_Продукции
 
 LEFT JOIN (
-    SELECT
-        sp.ID_Продукции,
-        SUM(cm.Норма_расхода * pm.Цена)
-            AS Стоимость_материалов
-    FROM Спецификация sp
-    JOIN Состав_материалов cm
-        ON sp.ID_Спецификации = cm.ID_Спецификации
-    JOIN Цена_материалов pm
-        ON cm.ID_Материала = pm.ID_Материала
-    GROUP BY sp.ID_Продукции
-) m
-    ON s.ID_Продукции = m.ID_Продукции
+    SELECT 
+        см.ID_Спецификации,
+        SUM(см.Количество * цм.Цена) AS Стоимость_материалов
+    FROM Состав_материалов см
+    JOIN Цена_материалов цм ON см.ID_Материала = цм.ID_Материала
+    GROUP BY см.ID_Спецификации
+) мат ON сп.ID_Спецификации = мат.ID_Спецификации
 
 LEFT JOIN (
-    SELECT
-        sp.ID_Продукции,
-        SUM(so.Норма_времени * po.Цена)
-            AS Стоимость_операций
-    FROM Спецификация sp
-    JOIN Состав_операций so
-        ON sp.ID_Спецификации = so.ID_Спецификации
-    JOIN Цена_операций po
-        ON so.ID_Операции = po.ID_Операции
-    GROUP BY sp.ID_Продукции
-) o
-    ON s.ID_Продукции = o.ID_Продукции
+    SELECT 
+        со.ID_Спецификации,
+        SUM(со.Норма_времени * со.Количество * цо.Цена) AS Стоимость_операций
+    FROM Состав_операций со
+    JOIN Цена_операций цо ON со.ID_Операции = цо.ID_Операции
+    GROUP BY со.ID_Спецификации
+) оп ON сп.ID_Спецификации = оп.ID_Спецификации
 
-GROUP BY z.ID_Заказа, z.Номер_заказа, c.name
-
-ORDER BY z.ID_Заказа;
-"""
-
-cursor.execute(query)
-results = cursor.fetchall()
-
-
-# ==========================================
-# 5. ВЫВОД РЕЗУЛЬТАТОВ
-# ==========================================
-
-print("\n==========================================")
-print("       СТОИМОСТЬ ЗАКАЗОВ ПОКУПАТЕЛЕЙ")
-print("==========================================")
-
-for row in results:
-    print(f"\nНомер заказа: {row[1]}")
-    print(f"Заказчик: {row[2]}")
-    print(f"Полная стоимость: {row[3]:,.2f} руб.")
-
-print("\n==========================================")
-print("Расчет успешно завершен!")
-print("База данных: Mebel.db")
-print("==========================================")
-
-connection.close()
+ORDER BY з.Номер_Заказа;
