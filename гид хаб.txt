@@ -1,41 +1,202 @@
-SELECT 
-    з.Номер_Заказа,
-    з.Дата_Заказа,
-    зак.Имя AS Заказчик,
-    п.Наименование AS Продукция,
-    сз.Количество AS Кол_во,
-    
-    ROUND(COALESCE(мат.Стоимость_материалов, 0), 2) AS Материалы_1шт,
-    ROUND(COALESCE(оп.Стоимость_операций, 0), 2) AS Операции_1шт,
-    ROUND(COALESCE(мат.Стоимость_материалов, 0) + COALESCE(оп.Стоимость_операций, 0), 2) AS Себестоимость_1шт,
-    ROUND(сз.Количество * (COALESCE(мат.Стоимость_материалов, 0) + COALESCE(оп.Стоимость_операций, 0)), 2) AS Итого
+PRAGMA foreign_keys = ON;
 
-FROM Заказ_покупателя з
-JOIN Заказчик зак 
-    ON з.ID_Заказчика = зак.ID_Заказчика
-JOIN Строка_заказа_покупателя сз 
-    ON з.ID_Заказа_Покупателя = сз.ID_Заказа_Покупателя
-JOIN Продукция п 
-    ON сз.ID_Продукции = п.ID_Продукции
-JOIN Спецификация сп 
-    ON п.ID_Продукции = сп.ID_Продукции
+BEGIN TRANSACTION;
 
-LEFT JOIN (
-    SELECT 
-        см.ID_Спецификации,
-        SUM(см.Количество * цм.Цена) AS Стоимость_материалов
-    FROM Состав_материалов см
-    JOIN Цена_материалов цм ON см.ID_Материала = цм.ID_Материала
-    GROUP BY см.ID_Спецификации
-) мат ON сп.ID_Спецификации = мат.ID_Спецификации
+-- 1. Заказчики
+CREATE TABLE IF NOT EXISTS zakazchiki (
+    id     TEXT PRIMARY KEY NOT NULL,
+    name   TEXT,
+    inn    TEXT,
+    addres TEXT,
+    phone  TEXT,
+    type   TEXT
+);
 
-LEFT JOIN (
-    SELECT 
-        со.ID_Спецификации,
-        SUM(со.Норма_времени * со.Количество * цо.Цена) AS Стоимость_операций
-    FROM Состав_операций со
-    JOIN Цена_операций цо ON со.ID_Операции = цо.ID_Операции
-    GROUP BY со.ID_Спецификации
-) оп ON сп.ID_Спецификации = оп.ID_Спецификации
+-- 2. Продукция
+CREATE TABLE IF NOT EXISTS produkciya (
+    id_produkcii   INTEGER PRIMARY KEY AUTOINCREMENT,
+    kod            TEXT,
+    naimenovanie   TEXT,
+    ed_izmereniya  TEXT
+);
 
-ORDER BY з.Номер_Заказа;
+-- 3. Материал
+CREATE TABLE IF NOT EXISTS material (
+    id_materiala   INTEGER PRIMARY KEY AUTOINCREMENT,
+    kod            TEXT,
+    naimenovanie   TEXT,
+    ed_izmereniya  TEXT
+);
+
+-- 4. Технологическая операция
+CREATE TABLE IF NOT EXISTS tehnologicheskaya_operaciya (
+    id_operacii    INTEGER PRIMARY KEY AUTOINCREMENT,
+    kod            TEXT,
+    naimenovanie   TEXT,
+    ed_izmereniya  TEXT
+);
+
+-- 5. Заказ на производство
+CREATE TABLE IF NOT EXISTS zakaz_na_proizvodstvo (
+    id_zakaza_proizvodstva INTEGER PRIMARY KEY AUTOINCREMENT,
+    nomer_zakaza           TEXT,
+    data_proizvodstva      TEXT,
+    ispolnitel             TEXT
+);
+
+-- 6. Заказ покупателя
+CREATE TABLE IF NOT EXISTS zakaz_pokupatelya (
+    id_zakaza_pokupatelya INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_zakazchika         TEXT NOT NULL,
+    nomer_zakaza          TEXT,
+    data_zakaza           TEXT,
+    ispolnitel            TEXT,
+    FOREIGN KEY (id_zakazchika) REFERENCES zakazchiki(id)
+);
+
+-- 7. Спецификация
+CREATE TABLE IF NOT EXISTS specifikaciya (
+    id_specifikacii INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_produkcii    INTEGER NOT NULL,
+    naimenovanie    TEXT,
+    izgotovitel     TEXT,
+    FOREIGN KEY (id_produkcii) REFERENCES produkciya(id_produkcii)
+);
+
+-- 8. Расчёт стоимости
+CREATE TABLE IF NOT EXISTS raschet_stoimosti (
+    id_rascheta_stoimosti    INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_produkcii             INTEGER NOT NULL,
+    nomenklatura             TEXT,
+    kolichestvo_proizvodstva REAL,
+    statya                   TEXT,
+    summa                    REAL,
+    FOREIGN KEY (id_produkcii) REFERENCES produkciya(id_produkcii)
+);
+
+-- 9. Цена материала
+CREATE TABLE IF NOT EXISTS cena_materiala (
+    id_ceny      INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_materiala INTEGER NOT NULL,
+    cena         REAL,
+    FOREIGN KEY (id_materiala) REFERENCES material(id_materiala)
+);
+
+-- 10. Цена технологической операции
+CREATE TABLE IF NOT EXISTS cena_operacii (
+    id_ceny     INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_operacii INTEGER NOT NULL,
+    cena        REAL,
+    FOREIGN KEY (id_operacii) REFERENCES tehnologicheskaya_operaciya(id_operacii)
+);
+
+-- 11. Строка заказа покупателя
+CREATE TABLE IF NOT EXISTS stroka_zakaza_pokupatelya (
+    id_stroka_zakaza      INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_zakaza_pokupatelya INTEGER NOT NULL,
+    id_produkcii          INTEGER NOT NULL,
+    kod                   TEXT,
+    tovar                 TEXT,
+    kol_vo                REAL,
+    ed                    TEXT,
+    cena                  REAL,
+    skidka                REAL,
+    summa                 REAL,
+    FOREIGN KEY (id_zakaza_pokupatelya) REFERENCES zakaz_pokupatelya(id_zakaza_pokupatelya),
+    FOREIGN KEY (id_produkcii) REFERENCES produkciya(id_produkcii)
+);
+
+-- 12. Потребность материала
+CREATE TABLE IF NOT EXISTS potrebnost_materiala (
+    id_potrebnosti_materiala INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_zakaza_proizvodstva   INTEGER NOT NULL,
+    id_materiala             INTEGER NOT NULL,
+    kolichestvo              REAL,
+    ed_izmereniya            TEXT,
+    FOREIGN KEY (id_zakaza_proizvodstva) REFERENCES zakaz_na_proizvodstvo(id_zakaza_proizvodstva),
+    FOREIGN KEY (id_materiala) REFERENCES material(id_materiala)
+);
+
+-- 13. Состав материалов
+CREATE TABLE IF NOT EXISTS sostav_materialov (
+    id_sostava_materialov INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_specifikacii       INTEGER NOT NULL,
+    id_materiala          INTEGER NOT NULL,
+    kolichestvo           REAL,
+    ed_izmereniya         TEXT,
+    FOREIGN KEY (id_specifikacii) REFERENCES specifikaciya(id_specifikacii),
+    FOREIGN KEY (id_materiala) REFERENCES material(id_materiala)
+);
+
+-- 14. Состав операций
+CREATE TABLE IF NOT EXISTS sostav_operaciy (
+    id_sostava_operaciy INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_specifikacii     INTEGER NOT NULL,
+    id_operacii         INTEGER NOT NULL,
+    norma_vremeni       REAL,
+    kolichestvo         REAL,
+    FOREIGN KEY (id_specifikacii) REFERENCES specifikaciya(id_specifikacii),
+    FOREIGN KEY (id_operacii) REFERENCES tehnologicheskaya_operaciya(id_operacii)
+);
+
+-- Импорт Заказчики.json
+INSERT OR IGNORE INTO zakazchiki (id, name, inn, addres, phone, type)
+SELECT
+    json_extract(value, '$.id'),
+    json_extract(value, '$.name'),
+    json_extract(value, '$.inn'),
+    json_extract(value, '$.addres'),
+    json_extract(value, '$.phone'),
+    json_extract(value, '$.type')
+FROM json_each('[
+	{
+		"id": "000000001",
+		"name": "ООО \"Поставка\"",
+		"inn": "",
+		"addres": "г.Пятигорск",
+		"phone": "+79198634592",
+		"type": "Поставщик"
+	},
+	{
+		"id": "000000002",
+		"name": "ООО \"Кинотеатр Квант\"",
+		"inn": "26320045123",
+		"addres": "г. Железноводск, ул. Мира, 123",
+		"phone": "+79884581555",
+		"type": "Покупатель"
+	},
+	{
+		"id": "000000008",
+		"name": "ООО \"Новый JDTO\"",
+		"inn": "26320045111",
+		"addres": "г. Железноводсу",
+		"phone": "+79884581555",
+		"type": "Покупатель"
+	},
+	{
+		"id": "000000003",
+		"name": "ООО \"Ромашка\"",
+		"inn": "4140784214",
+		"addres": "г. Омск, ул. Строителей, 294",
+		"phone": "+79882584546",
+		"type": "Поставщик"
+	},
+	{
+		"id": "000000009",
+		"name": "ООО \"Ипподром\"",
+		"inn": "5874045632",
+		"addres": "г. Уфа, ул. Набережная,  37",
+		"phone": "+79627486389",
+		"type": "Поставщик"
+	},
+	{
+		"id": "000000010",
+		"name": "ООО \"Ассоль\"",
+		"inn": "2629011278",
+		"addres": "г. Калуга, ул. Пушкина, 94",
+		"phone": "+79184572398",
+		"type": "Покупатель"
+	}
+]');
+
+COMMIT;
